@@ -123,9 +123,9 @@ Expected board output ends with `ALL PASSED`. The overlay and `smoke_test.py` al
 ## The MLP core
 
 `MlpCore` (`generator/src/main/scala/mlp/`) runs the whole network on one column of 128 MACs, one per
-neuron of the widest layer, and takes 4 pixels per clock; layer 0 consumes the pixels straight from the
-stream. For 784 -> 128 -> 10, `CYCLES` reads 249 for one image (first pixel to last score); in a batch
-the next image follows right after, about 250 cycles per image.
+neuron of the widest layer, and by default takes 4 pixels per clock (see the parallelism table below); layer 0
+consumes the pixels straight from the stream. For 784 -> 128 -> 10, `CYCLES` reads 249 for one image (first
+pixel to last score); in a batch the next image follows right after, about 250 cycles per image.
 
 ```bash
 make board CORE=mlp                         # 32-bit beats: 784 pixels in, 10 signed scores out
@@ -138,3 +138,27 @@ with `WEIGHT_BITS` / `ACTIVATION_BITS` / `SHIFT_POLICY` into `$(BUILD)/quantized
 the board test checks against the same export. They are part of
 `CFG_HASH`, so a manifest from other weights is rejected by the driver. `RESULT` = argmax,
 `OVF_COUNT` = hidden activations that saturated since the last start (always 0 with `SHIFT_POLICY=worst`).
+
+### Architecture and parallelism
+
+Two settings trade multipliers for cycles on the same network (`mlp/Parallelism.scala`):
+
+| Variable | Values | Effect |
+|---|---|---|
+| `INPUTS_PER_CLOCK` | `auto`, or a divisor of the pixels per stream word (1, 2, 4 at 8 bit on 32-bit beats) | a layer of n inputs takes ceil(n / K) clocks |
+| `MULTIPLIER` | `auto`, `packed` (two lanes per DSP48E1, up to 8 bit), `single` | packed halves the multipliers |
+
+For 784 -> 128 -> 10, cycles per image at full speed are `sum_l (ceil(in_l / K) + 6) + 9`:
+
+| K | packed multipliers | single multipliers | cycles |
+|---|---|---|---|
+| 1 | 64 | 128 | 933 |
+| 2 | 128 | 256 | 477 |
+| 4 | 256 | 512 | 249 |
+| 8 (4 bit only) | 512 | 1024 | 135 |
+
+Unset, the core is packed with K = 4 (256 multipliers, 36 of them in LUTs on the PYNQ-Z2). Whether Vivado puts a
+multiplier in a DSP48E1 or in LUTs is its own choice (the 4-bit build uses none), so the generator does not predict
+it: sweep the two settings and compare the builds. At 4 bits a 32-bit word carries 8 pixels, so
+`INPUTS_PER_CLOCK=8` is allowed there. `MULTIPLIER=single` has not been checked in Vivado yet. The choice is
+written to `hw_manifest.json` (`inputs_per_clock`, `multiplier`) and is part of `CFG_HASH`.
