@@ -33,7 +33,7 @@ import shell.{AccelConfig, AccelCore}
 //   Widths come from net.quantization (Mac and Activation use one width for weights and activations).
 //   OVF_COUNT = hidden activations that saturated since the last CTRL start (0 with shift policy "worst").
 //
-// Multipliers (K and packed: Parallelism, from cfg.inputsPerClock, cfg.multiplier and cfg.dspBudget)
+// Multipliers (K and packed: Parallelism, from cfg.inputsPerClock and cfg.multiplier)
 //   packed: lanes 2m and 2m+1 share one DSP48E1 per input (MacPair: a * (w1 * 2^16 + w0) gives both
 //   products), so N lanes x K inputs need N / 2 * K DSPs. single: one multiplier per lane and input (Mac).
 //   MNIST, packed, K = 4: 64 x 4 = 256 multipliers.

@@ -10,7 +10,7 @@ import service.QuantizedReader
 // AccelConfig.scala — the single source of truth shared by Chisel, Vivado and PYNQ.
 //
 // AccelConfig : case class with core name, nIn, nOut, streamW, addrW, fclkMhz, the MLP parallelism
-//               (inputsPerClock, multiplier, dspBudget; see mlp/Parallelism.scala), plus the ID magic
+//               (inputsPerClock, multiplier; see mlp/Parallelism.scala), plus the ID magic
 //               number and a hash of the config so the driver can detect a bitstream/manifest mismatch.
 // RegMap      : fixed AXI-Lite register map (byte offsets), identical for every core.
 //               See hw/README.md for the table.
@@ -27,15 +27,13 @@ case class AccelConfig(
     paramHash: Long = 0,                             // set by resolve: the weights are part of CFG_HASH
     pixelsPerBeat: Int = 1,                         // set by resolve: input pixels packed per stream word (mlp: streamW / activation bits)
     inputsPerClock: Int = 0,                        // mlp: inputs per lane per clock, 0 = chosen by resolve
-    multiplier: String = "auto",                    // mlp: "packed" (two lanes per DSP), "single" or "auto" = chosen by resolve
-    dspBudget: Int = 0                              // mlp: most multipliers the core may build, 0 = no limit
+    multiplier: String = "auto"                     // mlp: "packed" (two lanes per DSP), "single" or "auto" = chosen by resolve
 ) {
     // checks at elaboration
     require(Seq(8, 16, 32, 64).contains(streamW), s"streamW must be 8/16/32/64, got $streamW")
     require(addrW >= 8 && addrW <= 16, s"addrW must be 8-16, got $addrW")
     require(inputsPerClock >= 0, s"inputsPerClock must be positive or 0 (auto), got $inputsPerClock")
     require(Parallelism.Multipliers.contains(multiplier), s"multiplier must be auto, packed or single, got $multiplier")
-    require(dspBudget >= 0, s"dspBudget must be positive or 0 (no limit), got $dspBudget")
 
     // Magic ID to check if correct bitstream is loaded
     val id: Long = 0xDEADBEEFL
@@ -53,8 +51,8 @@ object AccelConfig {
     // stub: returns one output beat per input beat, so nOut must equal nIn.
     // mlp:  nIn/nOut come from the network, and the weights go into CFG_HASH, so a bitstream
     //       built from other weights is caught by the driver's hash check. inputsPerClock and multiplier
-    //       are fixed to what Parallelism chooses and dspBudget is cleared once it has been applied, so the
-    //       manifest and CFG_HASH name the built hardware: the same hardware always gets the same hash.
+    //       are fixed to what Parallelism chooses, so the manifest and CFG_HASH name the built hardware:
+    //       the same hardware always gets the same hash, whether it was chosen by auto or set by hand.
     def resolve(cfg: AccelConfig): AccelConfig = cfg.core match {
         case "stub" => cfg.copy(nOut = cfg.nIn)
         case "mlp"  =>
@@ -63,7 +61,7 @@ object AccelConfig {
                      paramHash = net.hashCode.toLong & 0xFFFFFFFFL, 
                      pixelsPerBeat = (cfg.streamW / net.quantization.activationBits) max 1) // must match MlpCore ppb
             val choice = Parallelism.choose(sized, net)
-            sized.copy(inputsPerClock = choice.inputsPerClock, multiplier = choice.multiplier, dspBudget = 0)
+            sized.copy(inputsPerClock = choice.inputsPerClock, multiplier = choice.multiplier)
         case _      => cfg
     }
 }

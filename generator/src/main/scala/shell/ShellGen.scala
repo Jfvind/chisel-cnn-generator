@@ -15,7 +15,7 @@ import circt.stage.ChiselStage      // For Verilog
 //
 // ShellGen : App entry point, parses --out --core --nIn --nOut --streamW --addrW --fclkMhz
 //            (mlp also: --quantizedDir, the export from `make reference`; widths and shifts come from it;
-//            --inputsPerClock, --multiplier and --dspBudget, "auto"/0 to let mlp.Parallelism choose)
+//            --inputsPerClock and --multiplier, "auto" to let mlp.Parallelism choose)
 // Wrapper  : port list + Verilog wrapper text
 // Manifest : shell_params.tcl and hw_manifest.json text
 //
@@ -46,8 +46,7 @@ object ShellGen extends App {           // App provides args from CLI
         quantizedDir = argOr("quantizedDir", "generated/quantized"),
         inputsPerClock = if (argOr("inputsPerClock", "auto") == "auto") 0
                          else intArgOr("inputsPerClock", "auto", "auto or a whole number of inputs per clock"),
-        multiplier = argOr("multiplier", "auto"),
-        dspBudget = intArgOr("dspBudget", "0", "a whole number of multipliers (0 = no limit)")
+        multiplier = argOr("multiplier", "auto")
     )
     val cfg = AccelConfig.resolve(requested)       // core-specific rules (stub: nOut = nIn)
     if (cfg != requested) println(s"[ShellGen] adjusted for core '${cfg.core}': $requested -> $cfg")
