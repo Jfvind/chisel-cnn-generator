@@ -130,6 +130,8 @@ These are set on the `make` command line, for example `make board CORE=mlp DATAS
 | `WEIGHTS` | `python/models/csv` | Which trained float weights and biases to build from |
 | `STREAM_W` | 32 | Width of the AXI-Stream in bits: 8, 16 or 32 (only 32 has been run on the board) |
 | `FCLK_MHZ` | 100 | Clock frequency of the FPGA part |
+| `INPUTS_PER_CLOCK` | `auto` | K, the inputs each lane multiplies per clock. Must divide the pixels per stream word (1, 2 or 4 at 8 bit on a 32-bit stream; also 8 at 4 bit). A layer of n inputs takes ceil(n / K) clocks. `auto` picks the largest divisor up to 4 (packed) or 2 (single) |
+| `MULTIPLIER` | `auto` | `packed`: two lanes share one DSP48E1 per input (`MacPair`, up to 8 bit), half the multipliers. `single`: one multiplier per lane and input. `auto` packs whenever the bit width allows |
 
 The generator works out the rest itself:
 
@@ -138,7 +140,8 @@ The generator works out the rest itself:
 | Inputs and outputs | First and last layer of the network | 784, 10 |
 | Lanes | Neurons in the widest layer | 128 |
 | Pixels per stream word | `STREAM_W` / activation bits | 4 |
-| Inputs per clock | Up to 4 with `MacPair` (8 bits or less), up to 2 without. Must divide the pixels per word | 4 |
+| Inputs per clock (K) | `INPUTS_PER_CLOCK`, or with `auto` up to 4 with `MacPair` (8 bits or less), up to 2 without. Must divide the pixels per word | 4 |
+| Multipliers | ceil(lanes / 2) x K packed, lanes x K single | 256 |
 | Accumulator width | 2 x bits + log2 of the largest number of inputs | 26 |
 | Rows in each weight memory | Sum over the layers of inputs / inputs per clock, rounded up | 196 + 32 = 228 |
 
@@ -293,7 +296,7 @@ read ports, not by size: each lane reads 4 weights per clock from its own bank, 
 
 ### Other configurations
 
-The generator picks K (inputs per clock) so that a group of K pixels never spans two stream words, so
+Unless `INPUTS_PER_CLOCK` is set, the generator picks K (inputs per clock) so that a group of K pixels never spans two stream words, so
 the bit width and the stream width change K, the number of multipliers and the clocks per image. Those
 follow from the configuration; LUT, FF, BRAM, DSP and timing are from the Vivado builds, and the accuracy
 is the integer reference for each build's export (MNIST, 10,000 test images; the hardware is bit-exact
