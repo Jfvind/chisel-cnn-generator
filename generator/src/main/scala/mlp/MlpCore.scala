@@ -83,12 +83,12 @@ class MlpCore(cfg: AccelConfig, net: NetworkModel) extends AccelCore(cfg) {
     val layerReg   = RegInit(0.U(log2Ceil(layers.length max 2).W))
     val iReg       = RegInit(0.U(log2Ceil(maxIn max N max 2).W))  // input group index within the layer
     val drainedReg = RegInit(false.B)                              // last input issued, waiting for the MAC
-    val batchReg   = RegInit(1.U(32.W))                            // images per batch (ARG0, 0 -> 1)
+    val lastImgReg = RegInit(0.U(32.W))                            // index of the batch's last image (ARG0 - 1, 0 -> 0)
     val imgReg     = RegInit(0.U(32.W))                            // image index in the batch
     when(io.start) {
-        batchReg := Mux(io.args(0) === 0.U, 1.U, io.args(0))
+        lastImgReg := Mux(io.args(0) === 0.U, 0.U, io.args(0) - 1.U)   // subtract once here, not on every clock
     }
-    val lastImage = imgReg === batchReg - 1.U
+    val lastImage = imgReg === lastImgReg
 
     // --- Datapath registers ---
     val actReg    = Reg(Vec(N, UInt(Bits.W)))                      // activation registers (hidden layers)
